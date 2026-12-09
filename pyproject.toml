@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bianzhong-agent"
+version = "0.3.0"
+description = "歌名 → 编钟可演奏的 123 简谱报文（13 钟七声音域，LangGraph 编排 + MCP 硬件桥 + 词法 RAG）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+keywords = ["bianzhong", "chime-bells", "jianpu", "langgraph", "mcp", "rag", "pyqt5"]
+
+# 运行核心功能不需要第三方依赖；下面这些只是「有就升级体验」。
+[project.optional-dependencies]
+ui = ["PyQt5>=5.15"]
+graph = ["langgraph>=1.0"]
+mcp = ["mcp>=1.0"]
+serial = ["pyserial>=3.5"]
+rag = ["chromadb>=0.5"]
+
+[project.scripts]
+bianzhong = "bianzhong.cli:main"
+bianzhong-app = "main:main"
+bianzhong-mcp = "mcp_server.server:main"
+
+[tool.setuptools]
+packages = ["bianzhong", "ui_qt", "mcp_server"]
+py-modules = ["main"]
+
+# 图片素材在仓库根的 assets/ 下，安装后按 ui_qt/../assets 解析；
+# 想打包分发时把 assets 也带上即可。
+[tool.setuptools.package-data]
+ui_qt = ["../assets/*.png"]

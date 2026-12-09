@@ -1,0 +1,86 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "▶ 桌面应用（主入口）",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "justMyCode": false,
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    },
+    {
+      "name": "▶ Web 版（Vue 3）",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "webapp.server",
+      "args": [
+        "--port",
+        "7789",
+        "--open"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    },
+    {
+      "name": "▶ CLI：转换一首歌",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "bianzhong.cli",
+      "args": [
+        "${input:songName}",
+        "--wav"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    },
+    {
+      "name": "▶ MCP 服务（stdio）",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "mcp_server.server",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    },
+    {
+      "name": "▶ 全部测试",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "unittest",
+      "args": [
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "songName",
+      "type": "promptString",
+      "description": "歌名 / 记号谱文本 / 谱文件路径",
+      "default": "茉莉花"
+    }
+  ]
+}

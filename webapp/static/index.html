@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>钟灵 · 编钟智能体</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="app" v-cloak>
+  <div class="stage">
+
+    <!-- ───────────── 左侧栏 ───────────── -->
+    <aside class="side">
+      <div class="brand">
+        <span class="logo-ring"><img class="logo" src="/assets/logo.png" alt=""></span>
+        <h1>钟灵</h1>
+        <p>聆听千年之音</p>
+      </div>
+
+      <nav class="nav">
+        <button v-for="n in navs" :key="n.key" class="nav-item"
+                :class="{on: page === n.key}" @click="setPage(n.key)">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true">
+            <path :d="n.icon" fill="none" stroke="currentColor" stroke-width="1.7"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>{{ n.label }}</span>
+          <svg v-if="page === n.key" class="chev" viewBox="0 0 8 12">
+            <path d="M1 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"
+                  stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- ───────────── 角色与气泡 ───────────── -->
+    <img class="hero-char" src="/assets/character_web.png" alt="" v-show="page !== 'gesture'">
+    <div class="bubble" v-show="page !== 'gesture'">
+      <p>你好呀！我是钟灵，</p>
+      <p>让我们一起谱写属于你的古韵乐章吧～
+        <svg class="note" viewBox="0 0 24 24"><path
+          d="M9 18V6l10-2v12M9 18a2.6 2.6 0 1 1-2.6-2.6A2.6 2.6 0 0 1 9 18zm10-2a2.6 2.6 0 1 1-2.6-2.6A2.6 2.6 0 0 1 19 16z"
+          fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </p>
+    </div>
+
+    <!-- ───────────── 我的歌单 ───────────── -->
+    <main class="card lib" v-show="page === 'home'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M9 18V5l10-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zM19 16a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <h2>我的歌单</h2>
+        <span class="count">共 {{ library.length }} 首</span>
+        <button class="pill ghost" @click="clearAll">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"
+            fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          清空列表
+        </button>
+      </header>
+
+      <div class="rows">
+        <p v-if="!library.length" class="empty">还没有曲子。在右边描述一首，钟灵就来敲。</p>
+        <div v-for="(s, i) in library" :key="s.name" class="row"
+             :class="{active: current && current.name === s.name}" @click="play(s.name)">
+          <button v-if="current && current.name === s.name" class="play-squared" @click.stop="play(s.name)">
+            <svg viewBox="0 0 24 24" class="ico">
+              <path v-if="!playing" d="M9 6l10 6-10 6z" fill="currentColor"/>
+              <g v-else fill="currentColor"><rect x="8" y="6" width="3" height="12" rx="1"/><rect x="13" y="6" width="3" height="12" rx="1"/></g>
+            </svg>
+          </button>
+          <span v-else class="idx">{{ i + 1 }}</span>
+
+          <span class="cover" :style="coverStyle(i)"></span>
+          <span class="meta">
+            <b>{{ s.name }}</b>
+            <small>{{ s.hits }} 次敲击 · {{ s.steps }} 组指令</small>
+          </span>
+
+          <span class="dur">{{ fmt(s.duration_ms * speed) }}</span>
+          <span v-if="current && current.name === s.name" class="wave">
+            <i v-for="(h, k) in wave" :key="k" :style="{height: (h / 5.5) + 'rem'}"></i>
+          </span>
+          <span class="acts">
+            <button class="round" title="加入播放列表" @click.stop="enqueue(s.name)">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M4 12a8 8 0 0 1 8-8h3M8 20a8 8 0 0 0 7.6-5.6"
+                fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                <path d="M11 18V9l6-1.2V16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            </button>
+            <button class="round" title="下载 WAV" @click.stop="enqueue(s.name)">
+              <svg viewBox="0 0 24 24" class="ico"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"
+                fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="round" title="从曲库删除" @click.stop="removeSong(s.name)">
+              <svg viewBox="0 0 24 24" class="ico"><g fill="currentColor">
+                <circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></g></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </main>
+
+    <!-- ───────────── 生成音乐 ───────────── -->
+    <section class="card gen" v-show="page === 'home'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M12 2.6l2 5.6 5.8 2-5.8 2-2 5.6-2-5.6-5.8-2 5.8-2z" fill="none"
+          stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <h2>生成音乐</h2>
+      </header>
+
+      <div class="prompt-wrap">
+        <textarea v-model="prompt" maxlength="200" :disabled="busy" rows="6"
+                  placeholder="描述你想要的音乐吧...&#10;例如：一首古风的编钟旋律"></textarea>
+        <span class="chars">{{ prompt.length }}/200</span>
+        <button class="send" :disabled="busy || !prompt.trim()" @click="convert" title="开始生成">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M4.5 12.2l15-7.6-5.4 7.6 5.4 7.6z" fill="currentColor"/></svg>
+        </button>
+      </div>
+
+      <p class="label">推荐灵感</p>
+      <div class="chips">
+        <button v-for="c in chips" :key="c" class="chip" @click="prompt = c">{{ c }}</button>
+      </div>
+
+      <p class="whisper">用想象，唤醒千年之音
+        <svg class="note" viewBox="0 0 24 24"><path
+          d="M9 18V6l10-2v12M9 18a2.6 2.6 0 1 1-2.6-2.6A2.6 2.6 0 0 1 9 18zm10-2a2.6 2.6 0 1 1-2.6-2.6A2.6 2.6 0 0 1 19 16z"
+          fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </p>
+
+      <div class="gen-steps nsteps" v-if="genSteps.length">
+        <div v-for="(s, k) in genSteps" :key="k" class="nstep" :class="s.state">
+          <span v-if="s.state === 'run'" class="nspin"><i></i></span>
+          <span v-else-if="s.state === 'done'" class="ncheck">
+            <svg viewBox="0 0 24 24"><path d="M5 12.8l4.2 4.2L19 7.4" fill="none"
+                  stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                  stroke-linejoin="round"/></svg>
+          </span>
+          <span v-else-if="s.state === 'fail'" class="nfail">!</span>
+          <span v-else class="nidle"></span>
+          <div class="ntext">
+            <b>{{ s.title }}</b>
+            <small v-if="s.detail">{{ s.detail }}</small>
+          </div>
+        </div>
+      </div>
+
+      <p class="gen-final" v-if="genText">{{ genText }}</p>
+
+      <details class="gen-log" v-if="trace.length">
+        <summary>详细日志</summary>
+        <div class="trace-mini" ref="traceBox">
+          <p v-for="(t, i) in trace" :key="i" class="trace-line">{{ t }}</p>
+        </div>
+      </details>
+
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </section>
+
+
+    <!-- ───────────── 对话页 ───────────── -->
+    <main class="card pg-main" v-show="page === 'chat'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-5 4z" fill="none"
+          stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h2>和钟灵聊聊</h2>
+        <span class="count">{{ chatMsgs.length }} 条</span>
+      </header>
+
+      <div class="chat-body" ref="chatBox">
+        <div v-for="(m, i) in chatMsgs" :key="i" class="msg" :class="m.who">
+          <span v-if="m.who === 'ai'" class="avatar"><img src="/assets/logo.png" alt=""></span>
+          <div class="msg-text">
+            <div v-if="m.steps" class="nsteps">
+              <div v-for="(s, k) in m.steps" :key="k" class="nstep" :class="s.state">
+                <span v-if="s.state === 'run'" class="nspin"><i></i></span>
+                <span v-else-if="s.state === 'done'" class="ncheck">
+                  <svg viewBox="0 0 24 24"><path d="M5 12.8l4.2 4.2L19 7.4" fill="none"
+                        stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                        stroke-linejoin="round"/></svg>
+                </span>
+                <span v-else-if="s.state === 'fail'" class="nfail">!</span>
+                <span v-else class="nidle"></span>
+                <div class="ntext">
+                  <b>{{ s.title }}</b>
+                  <small v-if="s.detail">{{ s.detail }}</small>
+                </div>
+              </div>
+            </div>
+            <div v-if="m.text" class="nfinal">{{ m.text }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chat-input">
+        <input v-model="chatInput" :disabled="chatBusy" placeholder="说一首曲子，或者贴一段简谱…"
+               @keyup.enter="chatSend">
+        <button class="send small" :disabled="chatBusy || !chatInput.trim()" @click="chatSend">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M4.5 12.2l15-7.6-5.4 7.6 5.4 7.6z" fill="currentColor"/></svg>
+        </button>
+      </div>
+
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </main>
+
+    <section class="card pg-side" v-show="page === 'chat'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M12 2.6l2 5.6 5.8 2-5.8 2-2 5.6-2-5.6-5.8-2 5.8-2z" fill="none"
+          stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <h2>钟灵在想什么</h2>
+      </header>
+      <div class="trace-mini tall">
+        <p v-for="(t, i) in trace" :key="i" class="trace-line">{{ t }}</p>
+        <p v-if="!trace.length" class="trace-line dim">生成时会在这里实时显示每一步</p>
+      </div>
+      <p class="label">不知道说什么？点一下</p>
+      <div class="chips">
+        <button v-for="c in chips" :key="c" class="chip" @click="chatInput = c">{{ c }}</button>
+      </div>
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </section>
+
+    <!-- ───────────── 创作空间 ───────────── -->
+    <main class="card pg-main" v-show="page === 'studio'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M9 18V5l10-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3z" fill="none"
+          stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <h2>创作空间</h2>
+        <input class="mini-input" v-model="studioName" placeholder="给这首曲子起个名字">
+        <select class="mini-select" v-model="studioLoadName" @change="studioLoad(studioLoadName)">
+          <option value="">从曲库载入…</option>
+          <option v-for="s in library" :key="s.name" :value="s.name">{{ s.name }}</option>
+        </select>
+        <button class="pill ghost" @click="copyJianpu">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 9h9v9H9zM6 15H5V5h10v1"
+            fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          复制简谱
+        </button>
+      </header>
+
+      <textarea class="jianpu" v-model="studioText" spellcheck="false" @input="onStudioInput"
+        placeholder="在这里写简谱，例如：
+1 1 5 5 | 6 6 5- | 4 4 3 3 | 2 2 1-"></textarea>
+
+      <p class="syntax">语法：1-7 音阶 · <b>,5</b> 低音 · <b>1'</b> 高音 · <b>-</b> 加一拍 · <b>_</b> 减半 ·
+        <b>.</b> 附点 · <b>:2</b> 两拍 · <b>1+3</b> 和音 · <b>|</b> 小节线</p>
+
+      <div class="studio-actions">
+        <button class="tbig small" :disabled="!studioResult" @click="studioPlay" title="试听">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M8 5l12 7-12 7z"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pill ghost" @click="studioStop">停止</button>
+        <button class="pill gold-pill" :disabled="!studioResult" @click="studioSave">保存到曲库</button>
+        <span class="stat" v-if="studioResult">
+          {{ studioResult.stats.notes }} 个音 · {{ studioResult.stats.beats }} 拍 ·
+          移调 {{ signed(studioResult.transpose) }} · {{ studioResult.stats.commands }} 组指令
+        </span>
+        <span class="err" v-if="studioError">{{ studioError }}</span>
+      </div>
+
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </main>
+
+    <section class="card pg-side" v-show="page === 'studio'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <h2>报文预览</h2>
+      </header>
+      <div class="preview">
+        <p v-for="(row, i) in previewRows" :key="i" class="prev-line">{{ row }}</p>
+        <p v-if="!previewRows.length" class="prev-line dim">写点简谱，这里会实时显示要发出去的指令</p>
+      </div>
+      <p class="label">能敲的 13 个钟</p>
+      <div class="bells">
+        <span v-for="b in state.bells" :key="b.ch" class="bell">{{ b.name }}<i>{{ b.ch }}</i></span>
+      </div>
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </section>
+
+    <!-- ───────────── 互动（手势敲钟） ───────────── -->
+    <main class="card pg-wide gesture" v-show="page === 'gesture'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path
+          d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 12V4.5a1.5 1.5 0 0 1 3 0V12M14 12V6.5a1.5 1.5 0 0 1 3 0V13M17 13v-2a1.5 1.5 0 0 1 3 0v5a6 6 0 0 1-6 6h-2.5a6 6 0 0 1-6-6v-3.5a1.5 1.5 0 0 1 3 0V13"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+          stroke-linejoin="round"/></svg>
+        <h2>互动模式</h2>
+        <span class="count">抬手 → 落手，敲一下钟</span>
+        <span class="pill ghost" v-if="gestureOn">{{ gestureStateText }}</span>
+      </header>
+
+      <div class="gesture-body">
+        <div class="cam-wrap" :class="{ live: gestureOn, hit: gestureFlash }">
+          <video ref="gvideo" playsinline muted></video>
+          <canvas ref="gcanvas"></canvas>
+
+          <div class="cam-hud" v-if="!gestureOn">
+            <button class="gold-pill big" @click="gestureStart">开启摄像头</button>
+            <p>把手抬到画面<b>上方</b>，往下落一次＝敲一下钟；<br>
+               手要再抬回上方，才能敲下一下。整首敲完就结束。</p>
+            <p class="cam-err" v-if="gestureErr">{{ gestureErr }}</p>
+          </div>
+
+          <button class="cam-stop" v-if="gestureOn" @click="gestureStop">关闭摄像头</button>
+          <div class="cam-tip" v-if="gestureOn">{{ gestureHint }}</div>
+        </div>
+
+        <aside class="gesture-side">
+          <label class="g-label">敲哪首</label>
+          <select class="mini-select wide" v-model="gestureSong" @change="loadGestureSong">
+            <option value="">（跟着当前播放的曲子）</option>
+            <option v-for="s in library" :key="s.name" :value="s.name">{{ s.name }}</option>
+          </select>
+
+          <div class="g-stat">
+            <b>{{ gestureIndex }}</b>
+            <span>/ {{ gestureSteps.length }} 下</span>
+            <small v-if="gestureSteps.length">还剩 {{ gestureSteps.length - gestureIndex }} 下</small>
+          </div>
+
+          <div class="g-strip">
+            <i v-for="(st, i) in gestureSteps" :key="i"
+               :class="{ done: i < gestureIndex, now: i === gestureIndex }">{{ st.text }}</i>
+            <span class="g-empty" v-if="!gestureSteps.length">还没有选曲子</span>
+          </div>
+
+          <div class="g-tune">
+            <div class="g-tune-row">
+              <label>抬手线 <b>{{ gestureHigh.toFixed(2) }}</b></label>
+              <input type="range" min="0.15" max="0.75" step="0.01" v-model.number="gestureHigh">
+            </div>
+            <div class="g-tune-row">
+              <label>落手线 <b>{{ gestureLow.toFixed(2) }}</b></label>
+              <input type="range" min="0.35" max="0.95" step="0.01" v-model.number="gestureLow">
+            </div>
+            <p class="g-live">当前手高 <b>{{ gestureY ? gestureY.toFixed(2) : '—' }}</b>
+              <span v-if="gestureState === 'armed'">· 已就绪，落手敲</span></p>
+          </div>
+
+          <div class="g-actions">
+            <button class="pill ghost" @click="gestureReset">重新开始</button>
+            <button class="pill ghost" @click="gestureDemo">模拟敲一下</button>
+          </div>
+          <p class="g-hint">摄像头画面只在本地处理，不上传。光线亮一点、背景干净一点会更稳。</p>
+        </aside>
+      </div>
+    </main>
+
+    <!-- ───────────── 设置 ───────────── -->
+    <main class="card pg-wide" v-show="page === 'settings'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none"
+          stroke="currentColor" stroke-width="1.7"/><path
+          d="M4 12h2m12 0h2M12 4v2m0 12v2" fill="none" stroke="currentColor" stroke-width="1.7"
+          stroke-linecap="round"/></svg>
+        <h2>设置</h2>
+        <span class="count">改完点保存，立即生效</span>
+      </header>
+
+      <div class="settings-scroll">
+        <p class="label first">生成默认参数</p>
+        <div class="setting-rows">
+          <div class="srow"><span>编排引擎</span>
+            <select class="mini-select wide" v-model="form.engine">
+              <option value="auto">auto（装了 LangGraph 就用它）</option>
+              <option value="langgraph">langgraph</option>
+              <option value="mini">mini（内置等价实现）</option>
+            </select>
+          </div>
+          <div class="srow"><span>默认速度</span>
+            <input class="mini-input num" type="number" min="200" max="2000" step="50"
+                   v-model.number="form.beat_ms">
+            <em>ms / 拍 · 约 {{ Math.round(60000 / form.beat_ms) }} BPM</em>
+          </div>
+          <div class="srow"><span>余音保护</span>
+            <input class="mini-input num" type="number" min="0" max="2000" step="50"
+                   v-model.number="form.min_gap_ms">
+            <em>ms · 两次敲击的最小间隔，调大更像真钟</em>
+          </div>
+        </div>
+
+        <p class="label">识谱模型</p>
+        <div class="setting-rows">
+          <div class="srow"><span>模型通道</span>
+            <select class="mini-select wide" v-model="form.llm_mode">
+              <option value="">自动探测（推荐）</option>
+              <option value="harness">DSH 登录态（免 key）</option>
+              <option value="deepseek">DeepSeek 官方 key</option>
+              <option value="openai">OpenAI 兼容 / 中转</option>
+              <option value="offline">离线（只用本地谱库）</option>
+            </select>
+          </div>
+          <div class="srow"><span>模型名</span>
+            <input class="mini-input wide" v-model="form.llm_model"
+                   placeholder="留空用默认，如 deepseek-chat / deepseek-flash / gpt-4o-mini">
+          </div>
+          <div class="srow"><span>API 地址</span>
+            <input class="mini-input wide" v-model="form.llm_base"
+                   placeholder="官方可留空；中转填 https://…/v1">
+          </div>
+          <div class="srow"><span>API Key</span>
+            <input class="mini-input wide" type="password" autocomplete="new-password"
+                   v-model="form.llm_key"
+                   :placeholder="settings.has_key ? ('已保存 ' + settings.key_hint + '，留空表示不修改') : 'sk-…（只存在本机）'">
+            <button v-if="settings.has_key" class="link-btn" @click="clearKey">清除</button>
+          </div>
+        </div>
+
+
+        <p class="label">硬件（串口继电器）</p>
+        <div class="setting-rows">
+          <div class="srow"><span>播放时敲钟</span>
+            <label class="switch">
+              <input type="checkbox" v-model="form.hw_enabled">
+              <span class="track"></span>
+            </label>
+            <em>打开后，播放到哪个音就往串口发一条指令，继电器同步敲钟</em>
+          </div>
+          <div class="srow"><span>串口</span>
+            <select class="mini-select wide" v-model="form.serial_port"
+                    :disabled="!(settings.ports || []).length">
+              <option v-for="p in (settings.ports || [])" :key="p.device" :value="p.device">
+                {{ p.device }}{{ p.description ? ' · ' + p.description : '' }}
+              </option>
+              <option v-if="form.serial_port && !(settings.ports || []).some(p => p.device === form.serial_port)"
+                      :value="form.serial_port">
+                {{ form.serial_port }}（当前未检测到）
+              </option>
+            </select>
+            <button class="link-btn" @click="loadSettings">重新检测</button>
+            <em v-if="!(settings.ports || []).length">没检测到串口，插上 USB 转串口后点「重新检测」</em>
+          </div>
+          <div class="srow"><span>波特率</span>
+            <input class="mini-input num" type="number" min="1200" max="921600" step="1"
+                   list="baudList" v-model.number="form.serial_baud">
+            <datalist id="baudList">
+              <option v-for="b in [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]"
+                      :key="b" :value="b"></option>
+            </datalist>
+            <em>常用 9600 / 115200，也可以直接输入</em>
+          </div>
+          <div class="srow"><span>测试</span>
+            <button class="pill ghost" @click="testHw">敲一下 4 号钟</button>
+            <em v-if="hwMessage">{{ hwMessage }}</em>
+          </div>
+        </div>
+        <p class="hint warn" v-if="!settings.has_key && (!settings.llm || settings.llm.indexOf('offline') === 0)">
+          还没有可用的模型：在上面填 API Key 保存即可（只写入本机 <span class="mono">out/settings.json</span>，不会进 Git）；
+          也可以在仓库根把 <span class="mono">.env.example</span> 复制成 <span class="mono">.env</span>，
+          填好 <span class="mono">DEEPSEEK_API_KEY</span> 后重启服务。没有模型也能用——曲库里已有的歌照常生成，没命中的会明确报错。
+        </p>
+        <p class="hint">当前生效：<b>{{ settings.llm || '—' }}</b> ·
+          设置文件：<span class="mono">{{ settings.settings_path || '—' }}</span>（仅本机，不入库）</p>
+        <p class="hint">曲库：<span class="mono">{{ settings.library_path || '—' }}</span> ·
+          {{ settings.songs }} 首 · 编钟 {{ settings.bells }} 通道 · MIDI
+          {{ settings.range[0] }}–{{ settings.range[1] }} · 版本 {{ settings.version }}</p>
+      </div>
+
+      <div class="settings-actions">
+        <button class="pill gold-pill" @click="saveSettings">保存设置</button>
+        <span class="stat" v-if="savedMsg">{{ savedMsg }}</span>
+        <span class="err" v-if="settingsError">{{ settingsError }}</span>
+      </div>
+
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </main>
+
+    <section class="card pg-side" v-show="page === 'settings'">
+      <header class="card-head">
+        <svg class="ico gold" viewBox="0 0 24 24"><path d="M12 3l8 4v6c0 4-3.4 6.8-8 8-4.6-1.2-8-4-8-8V7z"
+          fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <h2>维护</h2>
+      </header>
+      <p class="hint">删除只影响本机曲库文件，不会动到报文生成逻辑。</p>
+      <button class="pill ghost danger wide" @click="clearAll">清空曲库</button>
+      <p class="label">快捷键</p>
+      <div class="keys"><span>空格</span> 播放 / 暂停　<span>←</span><span>→</span> 上一首 / 下一首</div>
+      <p class="label">关于</p>
+      <p class="hint"><b>钟灵｜穿越千年的编钟文化小使者</b><br><br>你好呀！我是钟灵，一个诞生于千年编钟文化中的 AI 音乐精灵。<br><br>我可以带你探索中国古代编钟的历史奥秘，了解青铜铸造工艺、音律知识与礼乐文明，还能陪你聆听跨越千年的华夏之音。<br><br>让古老的钟声遇见未来的科技，让中华传统文化在新时代继续回响！</p>
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+    </section>
+
+    <!-- ───────────── 底部播放条 ───────────── -->
+    <footer class="player">
+      <span class="pcover" :style="current ? coverStyle(indexOfCurrent, true) : ''"></span>
+      <div class="pmeta">
+        <b>{{ current ? current.name : '未播放' }}</b>
+        <small>{{ current ? `${current.hits} 次敲击 · ${fmt(current.duration_ms * speed)}` : '选一首，让钟灵为你敲一段' }}</small>
+      </div>
+
+      <div class="pbar">
+        <input class="range" type="range" min="0" max="1000" v-model.number="pos"
+               :style="{ '--p': (pos / 10) + '%' }"
+               :disabled="!current" @input="seek($event)">
+      </div>
+      <span class="ptime">{{ fmt(posMs) }} / {{ fmt(durationMs) }}</span>
+
+      <div class="vol">
+        <svg viewBox="0 0 24 24" class="ico"><path
+          d="M4 9.5v5h3.6L13 19V5L7.6 9.5zM17 9a4.6 4.6 0 0 1 0 6"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <input class="range small" type="range" min="0" max="100" v-model.number="volume"
+                 :style="{ '--p': volume + '%' }" @input="setVolume($event)">
+      </div>
+
+      <div class="transport">
+        <button class="tbtn" @click="prev" title="上一首">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M18 5v14L8 12zM6 5v14"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tbig" @click="toggle" :disabled="!current">
+          <svg v-if="!playing" viewBox="0 0 24 24" class="ico"><path d="M8 5l12 7-12 7z"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg>
+          <svg v-else viewBox="0 0 24 24" class="ico"><g fill="currentColor">
+            <rect x="7" y="5" width="4" height="14" rx="1.4"/><rect x="13" y="5" width="4" height="14" rx="1.4"/></g></svg>
+        </button>
+        <button class="tbtn" @click="next" title="下一首">
+          <svg viewBox="0 0 24 24" class="ico"><path d="M6 5v14l10-7zM18 5v14"
+            fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="tbtn" :class="{on: form.hw_enabled}" @click="toggleHw"
+                :title="form.hw_enabled ? '继电器同步：开' : '继电器同步：关'">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 3v5M15 3v5"/>
+            <path d="M6 8h12v3a6 6 0 0 1-12 0V8z"/>
+            <path d="M12 17v4"/>
+          </svg>
+        </button>
+        <button class="tbtn speed" @click="cycleSpeed" :title="'节拍速度：' + speed + '×（播放中也能切）'">
+          <b>{{ speed }}×</b>
+        </button>
+        <button class="tbtn" :class="{on: queueOpen}" @click="queueOpen = !queueOpen" title="播放列表">
+          <svg viewBox="0 0 24 24" class="ico"><g fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linecap="round"><path d="M4 7h11M4 12h11M4 17h7"/>
+            <circle cx="18" cy="17" r="2.3"/><path d="M20.3 17V9"/></g></svg>
+        </button>
+        <button class="tbtn" :class="{on: loop}" @click="loop = !loop" title="循环">
+          <svg viewBox="0 0 24 24" class="ico"><path
+            d="M4 12a8 8 0 0 1 8-8h4l-2-2m2 2l-2 2M20 12a8 8 0 0 1-8 8H8l2 2m-2-2l2-2"
+            fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+
+      <div v-if="queueOpen" class="queue">
+        <div class="queue-head"><span>播放列表 · {{ queue.length }} 首</span>
+          <button class="qclear" @click="queue = []">清空</button></div>
+        <div v-for="n in queue" :key="n" class="queue-row" :class="{on: current && current.name === n}">
+          <button class="qname" @click="play(n)">{{ n }}</button>
+          <button class="qx" @click="dequeue(n)">✕</button>
+        </div>
+        <p v-if="!queue.length" class="empty small">列表是空的</p>
+      </div>
+    </footer>
+
+  </div>
+
+  <audio ref="audio" preload="auto" @timeupdate="onTime" @loadedmetadata="onMeta" @ended="onEnded" @error="onAudioError"></audio>
+  <div v-if="toast" class="toast">{{ toast }}</div>
+
+<!-- ============ 悬浮智能体（可拖动 / 语音对话） ============ -->
+<div class="pet" :class="{ open: petOpen, dragging: petDragging, listening: petListening, playing: playing, flip: petX < 460 }"
+     :style="{ left: petX + 'px', top: petY + 'px' }" @pointerdown="petDown">
+  <div class="pet-body" @click.stop="petClick" title="点我跟钟灵说句话，拖动可以换位置">
+    <span class="pet-halo"></span>
+    <img src="/assets/character_web.png" alt="钟灵" draggable="false">
+    <span class="pet-ring" v-if="petListening"></span>
+    <span class="pet-wave" v-if="petListening"><i></i><i></i><i></i><i></i></span>
+  </div>
+
+  <button class="pet-auto" :class="{ on: petAuto, live: petAuto && petListening }"
+          @pointerdown.stop @click.stop="petToggleAuto"
+          :title="petAuto ? '语音监听已开：说完一句自动发给我' : '打开后一直听着，说完一句就自动发送'">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path>
+    </svg>
+    <span>{{ petAuto ? (petListening ? '监听中' : '正在恢复…') : '语音监听' }}</span>
+    <i class="dot"></i>
+  </button>
+
+  <transition name="petfade">
+    <div class="pet-tip" v-if="petTip && !petOpen">{{ petTip }}</div>
+  </transition>
+
+  <section class="pet-panel" v-if="petOpen" @pointerdown.stop :style="petPanelStyle">
+    <header>
+      <img src="/assets/logo.png" alt="">
+      <div>
+        <b>钟灵</b>
+        <small>{{ petBusy ? '正在谱曲…' : (playing ? '正在敲钟' : '在听你说') }}</small>
+      </div>
+      <button class="pet-close" @click="petOpen = false" title="收起">收起</button>
+    </header>
+
+    <div class="pet-msgs" ref="petMsgs">
+      <div v-for="(m, i) in petMsgs" :key="i" :class="['pm', m.who]">
+        <template v-if="m.steps && m.steps.length">
+          <div class="nsteps">
+            <div v-for="(s, k) in m.steps" :key="k" class="nstep" :class="s.state">
+              <span v-if="s.state === 'run'" class="nspin"><i></i></span>
+              <span v-else-if="s.state === 'done'" class="ncheck">
+                <svg viewBox="0 0 24 24"><path d="M5 12.8l4.2 4.2L19 7.4" fill="none"
+                      stroke="currentColor" stroke-width="2.4" stroke-linecap="round"
+                      stroke-linejoin="round"/></svg>
+              </span>
+              <span v-else-if="s.state === 'fail'" class="nfail">!</span>
+              <span v-else class="nidle"></span>
+              <div class="ntext">
+                <b>{{ s.title }}</b>
+                <small v-if="s.detail">{{ s.detail }}</small>
+              </div>
+            </div>
+          </div>
+          <div v-if="m.text" class="nfinal">{{ m.text }}</div>
+        </template>
+        <template v-else>{{ m.text }}</template>
+      </div>
+      <div class="pm ai typing" v-if="petBusy"><i></i><i></i><i></i></div>
+    </div>
+
+    <div class="pet-input">
+      <button class="pet-mic" :class="{ on: petListening }" @click="petMic"
+              :title="petListening ? '停止收音' : '按住说话（语音输入）'">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4a3 3 0 0 1 3 3v4a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/>
+          <path d="M6 11a6 6 0 0 0 12 0M12 17v3"/>
+        </svg>
+      </button>
+      <input ref="petInput" v-model="petInput" :disabled="petBusy" @keyup.enter="petSend"
+             placeholder="说一首歌名，或者直接贴一段简谱…">
+      <button class="pet-send" :disabled="petBusy || !petInput.trim()" @click="petSend">发送</button>
+    </div>
+
+    <p class="pet-hint" v-if="!petVoiceOk">这个浏览器不支持语音识别，用文字也行（Chrome / Edge 支持语音）</p>
+    <p class="pet-hint" v-else-if="petVoiceErr">{{ petVoiceErr }}</p>
+  </section>
+</div>
+
+</div>
+
+
+<script src="/static/vendor/vue.global.prod.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

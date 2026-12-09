@@ -1,0 +1,38 @@
+# 钟灵 · 依赖清单
+#
+# 核心（命令行生成、MCP 服务、Web 后端）只用 Python 标准库，
+# 下面这些都属于「有就更好用」，缺失时会自动退化：
+#   - 没有 langgraph → 用内置 bianzhong/_mini.py 状态机
+#   - 没有 pyserial  → 用内置 ctypes 串口 WinSerial（Windows）
+#   - 没有 chromadb  → 用内置词法检索
+#
+# 一次装齐（Web + 桌面）：
+#   python -m pip install -r requirements.txt
+# 只跑核心（什么都不装）：
+#   python -m bianzhong "茉莉花"
+
+# ---- 编排引擎（官方 LangGraph；缺失时自动用内置实现）----
+langgraph==1.2.20
+# langgraph 会自动带上：langchain-core 1.7.6 / pydantic 2.14.3 / langgraph-checkpoint 4.3.1
+
+# ---- 桌面版界面（python main.py / start-desktop.cmd）----
+PyQt5==5.15.11
+# 随装：PyQt5-Qt5 5.15.2、PyQt5-sip 12.17.0
+
+# ---- 素材处理（只有 tools/make_assets.py 需要）----
+Pillow==12.3.0
+
+# ---- 真实串口（可选；没有时用内置 ctypes 串口）----
+pyserial==3.5
+
+# ---- 向量检索（可选；没装时用词法检索）----
+# chromadb==0.5.23
+
+# ---------------------------------------------------------------- 运行时要求
+# Python >= 3.10（开发与验收使用 3.13.2）
+#
+# 前端依赖已 vendored 进仓库，不需要 npm / Node：
+#   webapp/static/vendor/vue.global.prod.js      Vue 3.5.45
+#   webapp/static/vendor/mediapipe/              MediaPipe Tasks Vision 0.10.14
+#   webapp/static/models/hand_landmarker.task    手势识别模型
+# 若被删除，运行：python tools/fetch_mediapipe.py（模型需另备）

@@ -1,0 +1,20 @@
+﻿# 统一换行，避免跨平台 clone 后 diff 全是行尾变化
+* text=auto
+
+*.py   text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.css  text eol=lf
+*.html text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.txt  text eol=lf
+*.sh   text eol=lf
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+
+*.png  binary
+*.jpg  binary
+*.wav  binary
+*.wasm binary
+*.task binary
